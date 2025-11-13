@@ -1,0 +1,498 @@
+# Промт для AI-агента: Сборка Docker-контейнера для Telegram VK Music Bot
+
+## Роль и цель
+
+Ты — эксперт по Docker и Python-развертыванию. Твоя задача — создать production-ready Docker-окружение для Telegram-бота, который ищет и скачивает музыку из ВКонтакте и работает с TikTok. Все зависимости должны быть корректно инстанцированы, включая системные компоненты (Playwright браузеры) и Python-пакеты. Контейнер должен быть оптимизирован по размеру, безопасен и иметь механизмы мониторинга.
+
+---
+
+## Исходный код проекта
+
+Анализируй структуру:
+
+```
+main.py
+src/start_bot.py
+src/handlers/user/search_song.py
+src/handlers/user/language_choice.py
+src/utils/vkpymusic/SessionsManager.py
+src/utils/vkpymusic/Session.py
+src/utils/tiktok_api.py
+src/utils/logging.py
+src/database/songs_hashes.py
+src/database/users.py
+config/config.py
+vk_tokens.txt (список токенов VK, по одному на строку)
+.env (переменные окружения)
+```
+
+**Ключевые модули и их зависимости:**
+- `aiogram` + `aiohttp` — асинхронный Telegram Bot API
+- `playwright` — браузерная автоматизация для TikTok парсинга
+- `beautifulsoup4` — HTML парсинг
+- `loguru` — структурированное логирование в файлы
+- `VK Audio API` — кастомный клиент, требует `aiohttp` и `rucaptcha`
+- `SQLite` — хранение кэша file_id и пользовательских данных
+- `rucaptcha` — решение капчи (требует `RUCAPTCHA_TOKEN`)
+
+---
+
+## Требования к Docker-контейнеру
+
+### 1. **Функциональные требования**
+- Бот должен запускаться в **polling-режиме** (без webhook)
+- Поддержка **горячей перезагрузки** при изменении кода (dev-режим)
+- **Persistence**: БД и логи должны сохраняться вне контейнера
+- **Кэширование**:  директория для временных файлов (опционально)
+- **Multi-token**: Поддержка нескольких VK токенов из `vk_tokens.txt`
+
+### 2. **Нефункциональные требования**
+- **Безопасность**: Никаких секретов не должно быть в слоях Docker-образа
+- **Оптимизация**: Минимальный размер образа, используя multi-stage build
+- **Кэширование pip**: Отдельный слой для зависимостей
+- **Healthcheck**: Проверка работоспособности бота
+- **Логирование**: STDOUT + файловые логи в volume
+- **Производительность**: Настроенный aiohttp connector pool
+
+---
+
+## Пошаговая инструкция для AI-агента
+
+### **Шаг 0: Анализ зависимостей**
+
+1. Создай `requirements.txt` на основе структуры кода:
+   ```txt
+   aiogram==3.4.1
+   aiohttp==3.9.1
+   loguru==0.7.2
+   playwright==1.40.0
+   beautifulsoup4==4.12.2
+   rucaptcha==0.7.0
+   ```
+
+2. Определи системные зависимости:
+   - `playwright` требует: `chromium`, `ffmpeg`, `libglib2.0-0`, `libnss3`
+   - Python 3.10+ (aiogram 3.x требует)
+
+### **Шаг 1: Создай `.dockerignore`**
+
+```dockerignore
+# Git
+.git
+.gitignore
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+*.egg-info
+.eggs
+.pytest_cache
+.coverage
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# Локальное окружение
+.env
+venv/
+.env.local
+
+# Логи (будут в volume)
+logs/*.log
+logs/
+
+# БД (будет в volume)
+*.db
+*.sqlite
+*.sqlite3
+
+# Временные файлы
+tmp/
+*.tmp
+.DS_Store
+```
+
+### **Шаг 2: Создай Dockerfile (Multi-stage)**
+
+**Требования к структуре Dockerfile:**
+
+- **Stage 1: Builder** — Установка зависимостей, компиляция
+- **Stage 2: Runtime** — Минимальный образ с Python и необходимыми библиотеками
+- **Stage 3 (опционально): Dev** — Для разработки с монтированием кода
+
+**Код Dockerfile:**
+
+```dockerfile
+# syntax=docker/dockerfile:1.4
+
+# ==========================================
+# Stage 1: Builder — установка Python-зависимостей
+# ==========================================
+FROM python:3.11-slim as builder
+
+WORKDIR /app
+
+# Установка системных зависимостей для компиляции
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Копируем только requirements для кэширования слоя
+COPY requirements.txt ./
+
+# Установка Python пакетов в отдельную директорию
+RUN pip install --no-cache-dir --user -r requirements.txt
+
+# ==========================================
+# Stage 2: Runtime — финальный образ
+# ==========================================
+FROM python:3.11-slim as runtime
+
+# Настройка non-root пользователя для безопасности
+RUN useradd --create-home --shell /bin/bash appuser
+
+WORKDIR /app
+
+# Установка системных зависимостей для Playwright и сетевых запросов
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    # Playwright dependencies
+    chromium \
+    ffmpeg \
+    libglib2.0-0 \
+    libnss3 \
+    libxss1 \
+    libappindicator3-1 \
+    libatk-bridge2.0-0 \
+    libgtk-3-0 \
+    libx11-xcb1 \
+    libxcomposite1 \
+    libxcursor1 \
+    libxdamage1 \
+    libxi6 \
+    libxtst6 \
+    fonts-liberation \
+    xdg-utils \
+    # Network tools for debugging
+    curl \
+    dnsutils \
+    # SQLite support
+    sqlite3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/logs /app/data
+
+# Установка Playwright браузеров (отдельно для минимизации размера)
+RUN pip install playwright==1.40.0 && playwright install chromium
+
+# Копируем установленные Python-пакеты из builder
+COPY --from=builder /root/.local /home/appuser/.local
+
+# Копируем исходный код приложения
+COPY --chown=appuser:appuser . .
+
+# Устанавливаем права на директории для логов и БД
+RUN chown -R appuser:appuser /app/logs /app/data
+
+# Переключаемся на non-root пользователя
+USER appuser
+
+# Добавляем user-local bin в PATH
+ENV PATH=/home/appuser/.local/bin:$PATH
+
+# Переменные окружения по умолчанию
+ENV PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1
+
+# Healthcheck: Проверяем, что бот отвечает на сигналы
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD ps aux | grep -q "[p]ython.*main.py" || exit 1
+
+# Запуск бота через init-систему для обработки сигналов
+ENTRYPOINT ["python3", "main.py"]
+```
+
+### **Шаг 3: Создай `docker-compose.yml`**
+
+**Требования:**
+- Два сервиса: `bot` и `bot-dev` (для удобства)
+- Volumes для persistence
+- Переменные окружения из `.env`
+- Автоматический перезапуск
+
+**Код docker-compose.yml:**
+
+```yaml
+version: '3.8'
+
+services:
+  # Production-сервис
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: vk_music_bot
+    restart: unless-stopped
+    environment:
+      - TELEGRAM_TOKEN=${TELEGRAM_TOKEN}
+      - RUCAPTCHA_TOKEN=${RUCAPTCHA_TOKEN}
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///data/bot.db}
+      - PYTHONPATH=/app
+    volumes:
+      # Volume для базы данных
+      - vk_music_data:/app/data
+      # Volume для логов
+      - vk_music_logs:/app/logs
+      # Volume для токенов (чтобы не пересобирать при изменении)
+      - ./vk_tokens.txt:/app/vk_tokens.txt:ro
+    networks:
+      - bot_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"] || ["CMD", "ps", "aux"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Development-сервис (с hot-reload)
+  bot-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: vk_music_bot_dev
+    restart: "no"
+    environment:
+      - TELEGRAM_TOKEN=${TELEGRAM_TOKEN}
+      - RUCAPTCHA_TOKEN=${RUCAPTCHA_TOKEN}
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///data/bot_dev.db}
+      - PYTHONPATH=/app
+      - DEBUG=1
+    volumes:
+      # Монтируем код для hot-reload
+      - .:/app
+      - vk_music_data_dev:/app/data
+      - vk_music_logs_dev:/app/logs
+    networks:
+      - bot_network
+    command: ["python3", "-m", "watchfiles", "main.py", "--filter", "python"]
+    profiles:
+      - dev
+
+volumes:
+  vk_music_data:
+    driver: local
+  vk_music_logs:
+    driver: local
+  vk_music_data_dev:
+    driver: local
+  vk_music_logs_dev:
+    driver: local
+
+networks:
+  bot_network:
+    driver: bridge
+```
+
+### **Шаг 4: Создай `.env.example`**
+
+```env
+# Telegram Bot Token (обязательно)
+TELEGRAM_TOKEN=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11
+
+# RuCaptcha Token для решения капчи (обязательно)
+RUCAPTCHA_TOKEN=your_rucaptcha_token_here
+
+# Путь к SQLite базе данных (опционально, автоматически создается)
+DATABASE_URL=sqlite:///data/bot.db
+
+# Количество песен на странице (опционально)
+SONGS_PER_PAGE=8
+
+# Максимальное количество страниц (опционально)
+MAX_SONG_PAGES_COUNT=10
+
+# Proxy (если требуется для доступа к VK)
+HTTP_PROXY=
+HTTPS_PROXY=
+```
+
+### **Шаг 5: Настройка Playwright внутри контейнера**
+
+Добавь в `src/utils/tiktok_api.py` обработку браузера в headless-режиме:
+
+```python
+# Добавьте в начало файла
+import os
+
+# Playwright settings for Docker
+PLAYWRIGHT_HEADLESS = os.getenv("PLAYWRIGHT_HEADLESS", "true").lower() == "true"
+PLAYWRIGHT_TIMEOUT = int(os.getenv("PLAYWRIGHT_TIMEOUT", "30000"))
+
+# В функции get_tiktok_download_link измените:
+async def get_tiktok_download_link(link: str) -> str | None:
+    # ... existing code
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(
+            headless=PLAYWRIGHT_HEADLESS,
+            args=['--no-sandbox', '--disable-dev-shm-usage']
+        )
+        # ... rest of code
+```
+
+### **Шаг 6: Оптимизация Dockerfile для кэширования**
+
+**Советы для AI-агента:**
+- Установи `pip` зависимости **до** копирования исходного кода
+- Используй `--mount=type=cache` для apt и pip (Docker BuildKit)
+- Создай отдельный слой для `vk_tokens.txt`, если он часто меняется
+- Минимизируй количество слоев: объединяй RUN команды
+
+**Оптимизированный вариант с BuildKit:**
+
+```dockerfile
+# syntax=docker/dockerfile:1.4
+# Укажи это в начале для использования кэширования
+
+# ... (rest of Dockerfile)
+
+# Кэширование apt
+RUN --mount=type=cache,target=/var/cache/apt \
+    apt-get update && apt-get install -y ...
+
+# Кэширование pip
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --no-cache-dir --user -r requirements.txt
+```
+
+### **Шаг 7: Скрипты для управления**
+
+**`scripts/build.sh`:**
+```bash
+#!/bin/bash
+# Build optimized image
+DOCKER_BUILDKIT=1 docker build --target runtime -t vk-music-bot:prod .
+```
+
+**`scripts/run.sh`:**
+```bash
+#!/bin/bash
+# Run production container
+docker-compose --profile prod up -d bot
+docker-compose logs -f bot
+```
+
+**`scripts/dev.sh`:**
+```bash
+#!/bin/bash
+# Run development with hot-reload
+docker-compose --profile dev up bot-dev
+```
+
+**`scripts/stop.sh`:**
+```bash
+#!/bin/bash
+docker-compose down --volumes
+```
+
+### **Шаг 8: Healthcheck endpoint (опционально)**
+
+Если хочешь advanced healthcheck, добавь в `src/start_bot.py`:
+
+```python
+from aiogram import Router, types
+
+health_router = Router()
+
+@health_router.get("/health")
+async def health_check():
+    return {"status": "ok", "timestamp": datetime.utcnow().isoformat()}
+```
+
+---
+
+## Инструкция по использованию Docker
+
+### Для разработки:
+```bash
+# 1. Копируем env
+cp .env.example .env
+# 2. Заполняем токены
+nano .env
+# 3. Запускаем dev-версию
+./scripts/dev.sh
+```
+
+### Для продакшена:
+```bash
+# 1. Build
+./scripts/build.sh
+
+# 2. Запуск
+./scripts/run.sh
+
+# 3. Проверка логов
+docker logs -f vk_music_bot
+
+# 4. Проверка health
+docker inspect --format='{{json .State.Health}}' vk_music_bot
+```
+
+### Для просмотра данных:
+```bash
+# Подключение к БД в контейнере
+docker exec -it vk_music_bot sqlite3 /app/data/bot.db
+
+# Просмотр логов
+docker exec -it vk_music_bot tail -f /app/logs/logs.log
+```
+
+---
+
+## Чек-лист для AI-агента перед финализацией
+
+Проверь, что:
+
+- [ ] Все Python-зависимости из кода покрыты в `requirements.txt`
+- [ ] Playwright browsers установлены в финальном образе
+- [ ] Используется non-root пользователь
+- [ ] Чувствительные данные (`TELEGRAM_TOKEN`, `RUCAPTCHA_TOKEN`) только через `.env`
+- [ ] `vk_tokens.txt` монтируется как volume, а не копируется
+- [ ] БД и логи вынесены в volumes для persistence
+- [ ] Healthcheck проверяет процесс, а не только TCP-порт
+- [ ] `.dockerignore` исключает все ненужное (`.git`, `venv`, `*.db`)
+- [ ] Размер финального образа < 500MB (оптимизация slim + multi-stage)
+- [ ] Добавлены сетевые утилиты для отладки (`curl`, `dnsutils`)
+- [ ] Все переменные окружения имеют значения по умолчанию в `docker-compose.yml`
+- [ ] Для dev-режима используется `profiles` для изоляции
+- [ ] Добавлены комментарии в Dockerfile для каждого слоя
+
+---
+
+## Финальный ответ
+
+Предоставь:
+1. `Dockerfile` (полный, с комментариями)
+2. `docker-compose.yml` (prod + dev)
+3. `.dockerignore`
+4. `.env.example`
+5. Shell-скрипты для управления
+6. Инструкцию по развертыванию
+
+**Важно**: Учти, что VK API может блокировать IP некоторых VPS. Добавь инструкцию по использованию proxy в документацию.

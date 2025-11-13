@@ -1,0 +1,37 @@
+
+version: '3.8'
+
+services:
+  telegram-bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: telegram-music-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - ./logs:/app/logs
+      - ./data:/app/data
+      - ./db_exports:/app/db_exports
+      - ./vk_tokens.txt:/app/vk_tokens.txt:ro
+      - playwright-cache:/home/appuser/.cache/ms-playwright
+    environment:
+      - PYTHONUNBUFFERED=1
+      - PLAYWRIGHT_BROWSERS_PATH=/home/appuser/.cache/ms-playwright
+    networks:
+      - bot-network
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  playwright-cache:
+    driver: local
+
+networks:
+  bot-network:
+    driver: bridge

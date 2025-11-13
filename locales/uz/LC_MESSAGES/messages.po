@@ -1,0 +1,231 @@
+# Uzbek translations for PROJECT.
+# Copyright (C) 2023 ORGANIZATION
+# This file is distributed under the same license as the PROJECT project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2023.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2023-11-20 01:17+0300\n"
+"PO-Revision-Date: 2023-10-29 10:45+0300\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: uz\n"
+"Language-Team: uz <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.9.1\n"
+
+#: src/keyboards/user.py:39
+msgid "✅ Проверить ✅"
+msgstr "✅ Tekshirish ✅"
+
+#: src/keyboards/user.py:50 src/messages/user.py:59
+msgid "🎶 Новинки"
+msgstr "🎶 Yangiliklar"
+
+#: src/keyboards/user.py:50 src/messages/user.py:55
+msgid "🎧 Популярное"
+msgstr "🎧 Ommabop"
+
+#: src/keyboards/user.py:51
+msgid "🔍 Поиск"
+msgstr "🔍 Qidiruv"
+
+#: src/keyboards/user.py:137
+msgid "🎵 Узнать песню 🎵"
+msgstr "🎵 Qo'shiqni bilib oling 🎵"
+
+#: src/keyboards/user.py:163
+msgid "➕ Добавить профиль ➕"
+msgstr "➕ Profil qo'shish ➕"
+
+#: src/keyboards/user.py:171
+msgid "Аудиозаписи"
+msgstr "Audio yozuvlar"
+
+#: src/keyboards/user.py:174
+msgid "Плейлисты"
+msgstr "Pleylistlar"
+
+#: src/keyboards/user.py:177
+msgid "Удалить"
+msgstr "O'chirish"
+
+#: src/keyboards/user.py:186
+msgid "Отмена"
+msgstr "Bekor qilish"
+
+#: src/messages/user.py:12
+msgid ""
+"❤️ Я Бот для скачивания музыки и могу скачать тебе любую песню которую ты"
+" тут напишешь? \n"
+"🔝┏ Загружать актуальные хиты \n"
+"🆕┣ Загружать новинки музыки \n"
+"📻┣ Слушать музыку без интернета \n"
+"🔍┗ Загружать музыку по запросу"
+msgstr ""
+"❤️ Men musiqani yuklab olish uchun Botman va bu erda yozgan har qanday qo'shiqni yuklab olsam bo'ladimi? \n"
+"🔝┏ Haqiqiy xitlarni yuklab oling \n"
+"🆕┣ Yangi musiqalarni yuklab oling \n"
+"📻┣ Internetsiz musiqa tinglang \n"
+"🔍┗ Talab bo'yicha musiqani yuklab oling"
+
+#: src/messages/user.py:29
+msgid "🌏 Выберите язык:"
+msgstr "🌏 Tilni tanlang:"
+
+#: src/messages/user.py:33
+msgid "✅ Язык выбран"
+msgstr "✅ Til tanlangan"
+
+#: src/messages/user.py:38
+msgid "❗Подпишитесь на каналы, чтобы получить песню❗"
+msgstr "❗Qo'shiq uchun kanallarga obuna bo'ling❗"
+
+#: src/messages/user.py:42
+msgid "Нажмите и подпишитесь на спонсоров в боте"
+msgstr "Botdagi homiylarni bosing va kuzatib boring"
+
+#: src/messages/user.py:46
+msgid ""
+"✅ Готово! \n"
+"Можете пользоваться ботом."
+msgstr ""
+"✅ Tayyor! \n"
+"Siz botdan foydalanishingiz mumkin."
+
+#: src/messages/user.py:50
+msgid "Вы подписались не на все каналы 😔"
+msgstr "Siz barcha kanallarga obuna bo'lmagansiz😔"
+
+#: src/messages/user.py:63
+msgid ""
+"<b>🔎 Чтобы найти музыку, отправьте мне что-то из этого: \n"
+"\n"
+"• Название песни или исполнителя \n"
+"• Ссылку на TikTok \n"
+"• Видео \n"
+"• Голосовое сообщение \n"
+"• Видеосообщение</b>"
+msgstr ""
+"<b> Musiqani topish uchun menga shulardan birini yuboring: \n"
+"\n"
+"• Qo'shiq yoki ijrochining nomi \n"
+"• TikTok-ga havola \n"
+"• Video \n"
+"• Ovozli xabar \n"
+"• Video xabar</b>"
+
+#: src/messages/user.py:75
+msgid "👥 Сохранённые профили:"
+msgstr "👥 Saqlangan profillar:"
+
+#: src/messages/user.py:79
+msgid "👤 Профиль: <b>{profile_name}</b>"
+msgstr "Profil: <b>{profile_name}</b>"
+
+#: src/messages/user.py:83
+msgid "✅ Профиль {profile_name} удалён"
+msgstr "✅ Profil {profile_name} o'chirildi"
+
+#: src/messages/user.py:87
+msgid ""
+"<b>Отправь мне ссылку на страницу или сообщество.</b> \n"
+"\n"
+"Например: \n"
+"\n"
+"🔘 @durov \n"
+"🔘 vk.com/durov \n"
+"🔘 https://vk.com/id258650556 \n"
+msgstr ""
+"<b>Menga sahifaga yoki jamoaga havola yuboring.</b> \n"
+"\n"
+"Masalan: \n"
+"\n"
+"🔘 @durov \n"
+"🔘 vk.com/durov \n"
+"🔘 https://vk.com/id258650556 \n"
+
+#: src/messages/user.py:98
+msgid ""
+"🎵 Название песни: <b>{song_title}</b> \n"
+"🎸 Исполнитель: <b>{author_name}</b>"
+msgstr ""
+"🎵Qo'shiq nomi: <b>{song_title} </b> \n"
+"Исполнитель ijrochi: <b>{author_name}</b>"
+
+#: src/messages/user.py:111
+msgid "Песня не найдена 😔🎧"
+msgstr "Qo'shiq topilmadi😔 🎧"
+
+#: src/messages/user.py:115
+msgid ""
+"<b>Неверная ссылка.</b> \n"
+"\n"
+"Попробуйте ещё раз, например: \n"
+"\n"
+"🔘 @durov \n"
+"🔘 vk.com/durov \n"
+"🔘 https://vk.com/id258650556 \n"
+msgstr ""
+"<b> noto'g'ri havola.</b> \n"
+"\n"
+"Qayta urinib ko'ring, masalan: \n"
+"\n"
+"🔘 @durov \n"
+"🔘 vk.com/durov \n"
+"🔘 https://vk.com/id258650556 \n"
+
+#: src/messages/user.py:125
+msgid "❗Аудиозаписи профиля/сообщества скрыты настройками приватности"
+msgstr "❗Profil/hamjamiyat audio yozuvlari maxfiylik sozlamalari bilan yashiringan"
+
+#: src/messages/user.py:129
+msgid ""
+"😢 Страница не найдена. \n"
+"Возможно, вы отправили неверную ссылку или короткое имя."
+msgstr ""
+"😢 Sahifa topilmadi. \n"
+"Siz noto'g'ri havolani yoki qisqa ismni yuborgan bo'lishingiz mumkin."
+
+#: src/messages/user.py:133
+#, fuzzy
+msgid "Файл слишком много весит 😔"
+msgstr "Audio fayl juda og'ir 😔"
+
+#: src/messages/user.py:137
+msgid "Пожалуйста, не так часто 🙏"
+msgstr "Iltimos, tez-tez emas 🙏"
+
+#~ msgid "🎵 Найти песню 🎵"
+#~ msgstr "🎵 Qo'shiqni toping 🎵"
+
+#~ msgid "Вы можете скачать файл по <a href={}>🔗 этой ссылке 🔗</a>"
+#~ msgstr ""
+
+#~ msgid "👋 Привет, {user_name}!"
+#~ msgstr "👋 Salom, {user_name}!"
+
+#~ msgid ""
+#~ "❤️ Я Бот для скачивания музыки и"
+#~ " могу скачать тебе любую песню "
+#~ "которую ты тут напишешь?🔝┏ Загружать "
+#~ "актуальные хиты🆕┣ Загружать новинки музыки📻┣"
+#~ " Слушать музыку без интернета🔍┗ Загружать"
+#~ " музыку по запросу🎵┏ Подпишись "
+#~ "@only_music888🅰️┗ По всем вопросам @neo_smm"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "❤️ Я Бот для скачивания музыки и"
+#~ " могу скачать тебе любую песню "
+#~ "которую ты тут напишешь? \n"
+#~ "Загружать актуальные хиты \n"
+#~ "Слушать музыку без интернета📻┣ Загружать "
+#~ "музыку по запросу🔍┗ Подпишись @only_music888🎵┏"
+#~ " По всем вопросам @neo_smm"
+#~ msgstr ""
+

@@ -1,0 +1,506 @@
+# Подробный промт для AI-агента по устранению проблемы с отсутствием музыки при нажатии на песню
+
+## Роль и задача
+
+Ты — эксперт по отладке Python-приложений и Telegram ботов. Твоя задача — систематически диагностировать и устранить проблему, при которой Telegram бот для скачивания музыки из ВКонтакте не отправляет аудиофайл пользователю после нажатия на кнопку с песней в inline-клавиатуре.
+
+**Важно**: Бот установлен на SSH-сервере, что накладывает специфические ограничения (сеть, файловые права, firewall).
+
+---
+
+## Обзор архитектуры проблемного компонента
+
+Проблема локализуется в цепочке:
+
+```
+CallbackQuery → handle_show_song_callback() → 
+→ songs_hashes.get_song_file_id() → 
+→ SessionsManager().get_available_service() → 
+→ service.get_song() → 
+→ InputFile.from_url() → 
+→ send_audio_message()
+```
+
+Критические точки отказа:
+1. **Callback не доходит** (middleware, throttling, filters)
+2. **SessionsManager не возвращает сессию** (нет активных токенов, кэш)
+3. **VK API не отвечает** (firewall, невалидный токен, капча)
+4. **URL аудио недоступен** (геоблок, парсинг)
+5. **InputFile не создает файл** (timeout, размер)
+6. **Telegram не отправляет** (file_id кэш, права бота, лимиты)
+7. **SSH-специфика** (файловые права, пути, .env)
+
+---
+
+## ПЛАН ДИАГНОСТИКИ (пошаговый)
+
+### ЭТАП 0: Предварительный сбор информации
+
+Выполни эти команды на сервере и зафиксируй вывод:
+
+```bash
+# 1. Операционная система и Python
+uname -a
+python3 --version
+which python3
+
+# 2. Процесс бота
+ps aux | grep python | grep main.py
+echo $?
+
+# 3. Файловая структура в директории проекта
+ls -la
+ls -la logs/
+ls -la config/
+
+# 4. Проверка .env файла (без раскрытия токенов)
+cat .env | grep -v TOKEN
+
+# 5. Последние 50 строк логов
+tail -n 50 logs/logs.log
+
+# 6. Проверка открытых портов (для Telegram API)
+netstat -tulpn | grep python
+```
+
+**Ожидаемый результат**: Файл `logs/logs.log` существует, бот запущен, порт 443/80 открыт для исходящих соединений.
+
+---
+
+### ЭТАП 1: Проверка логирования проблемы
+
+**Действие**: Найди точный момент нажатия на песню в логах.
+
+```bash
+# 1. Очисти текущие логи и перезапусти бот
+> logs/logs.log
+python3 main.py &
+
+# 2. В другом терминале следи за логами в реальном времени
+tail -f logs/logs.log | grep -E "(handle_show_song|ERROR|EXCEPTION|get_song|send_audio)"
+
+# 3. В Telegram найди песню и нажми на нее
+# 4. Сохрани весь фрагмент лога за эти 30 секунд
+```
+
+**Анализ логов**: Ищи эти критические метки:
+
+✅ **Успешный сценарий должен содержать**:
+```
+[handle_show_song_callback] Получен callback для песни: 123_456
+[songs_hashes.get_song_file_id] Проверка кэша...
+[Session.get_song] Запрос к VK API: audio.getById
+[InputFile.from_url] Создание файла из URL: https://cs1-...
+[send_audio_message] Отправка аудио пользователю 123456789
+[songs_hashes.save_song_if_not_hashed] Сохранен file_id в кэш
+```
+
+❌ **Ошибочный сценарий может показывать**:
+```
+[ERROR] No available VK service found
+[EXCEPTION] VK API error: Captcha needed but no decoder available
+[ERROR] Failed to parse song URL from VK response
+[WARNING] InputFile.from_url timeout after 30s
+[ERROR] Telegram API error: [400] Bad Request: file is too big
+```
+
+**Если логи пусты**: Callback не доходит → переход к ЭТАПУ 2.
+
+---
+
+### ЭТАП 2: Проверка доходят ли callback query
+
+**Причина**: На SSH сервере часто бот стоит за firewall или без webhook, что может блокировать callback.
+
+**Действие**:
+
+```python
+# 1. Добавь временный debug-обработчик в src/handlers/user/search_song.py
+# В начало файла добавь:
+from loguru import logger
+
+@router.callback_query(lambda c: c.data.startswith("song:"))
+async def debug_callback(callback: CallbackQuery):
+    logger.debug(f"🔍 DEBUG_CALLBACK: Raw callback data = {callback.data}")
+    logger.debug(f"🔍 DEBUG_CALLBACK: From user = {callback.from_user.id}")
+    await callback.answer("Callback received!", show_alert=True)
+    return
+
+# 2. Перезапусти бот и проверь логи при нажатии
+```
+
+**Если callback не приходит**:
+- Проверь middleware throttling в `src/start_bot.py`
+- Проверь фильтр `IsSubscriberFilter` (если есть)
+- Проверь что бот не в `sleep mode` (отправь `/start`)
+
+---
+
+### ЭТАП 3: Проверка VK SessionsManager
+
+**Действие**:
+
+```python
+# Создай файл diagnostic_vk.py в корне проекта
+import sys
+sys.path.append('.')
+
+from src.utils.vkpymusic.SessionsManager import SessionsManager
+from src.config.config import Config
+from loguru import logger
+
+logger.add("logs/vk_diagnostic.log", level="DEBUG")
+
+async def test_vk():
+    manager = SessionsManager()
+    
+    # Проверяем загруженные токены
+    print(f"Available VK tokens: {len(Config.VK_TOKENS)}")
+    
+    # Получаем сессию
+    try:
+        session = manager.get_available_service()
+        print(f"✅ Successfully got session: {session.name}")
+        
+        # Тест поиска
+        total, songs = await session.search_songs_by_text("test", 3, 0)
+        print(f"✅ Search test passed: found {total} songs")
+        
+        if songs:
+            # Тест получения конкретной песни
+            song = await session.get_song(songs[0].owner_id, songs[0].id)
+            print(f"✅ Get song test passed: {song.url[:100]}...")
+            return True
+            
+    except Exception as e:
+        print(f"❌ VK Error: {e}")
+        logger.exception("VK diagnostic failed")
+        return False
+
+if __name__ == "__main__":
+    import asyncio
+    asyncio.run(test_vk())
+```
+
+**Запуск**:
+```bash
+python3 diagnostic_vk.py
+tail -f logs/vk_diagnostic.log
+```
+
+**Ожидаемый результат**: `Successfully got session` и `found N songs`.
+
+**Если ошибка**:
+- `No available VK service` → Проверь `Config.VK_TOKENS` и `vk_tokens.txt`
+- `Captcha needed` → Проверь `RUCAPTCHA_TOKEN`
+- `Network error` → Переход к ЭТАПУ 4
+
+---
+
+### ЭТАП 4: Проверка сетевой связности (SSH-специфично)
+
+```bash
+# 1. Проверка DNS разрешения
+nslookup api.vk.com
+ping -c 3 api.vk.com
+
+# 2. Проверка доступности API через curl (80/443)
+curl -I https://api.vk.com/method/audio.search?q=test&access_token=test_token&v=5.131
+
+# 3. Проверка download URL (возьми из логов ошибки)
+# Пример:
+curl -I "https://cs1-43v4.vk-cdn.net/.../audio.mp3" --max-time 10
+
+# 4. Проверка firewall
+sudo iptables -L -n | grep -E "(DROP|REJECT)"
+sudo ufw status
+
+# 5. Проверка прокси (если используется)
+echo $http_proxy
+echo $https_proxy
+
+# 6. Трассировка до VK
+traceroute api.vk.com
+```
+
+**Критичные проблемы SSH-серверов**:
+- **Файрвол блокирует исходящие соединения** → `ufw allow out 443`
+- **DNS не резолвит vk-cdn.net** → добавь в `/etc/hosts` или смени DNS на 8.8.8.8
+- **IPv6 timeout** → принудительно IPv4: `aiohttp.TCPConnector(family=socket.AF_INET)`
+
+---
+
+### ЭТАП 5: Проверка callback данных и состояния
+
+**Действие**: Добавь детальное логирование в `src/handlers/user/search_song.py`:
+
+```python
+# В функции handle_show_song_callback добавь логи:
+logger.info(f"[STEP 1] Callback received: {callback_data}")
+logger.info(f"[STEP 2] Song ID: {song_id}, Owner ID: {owner_id}")
+
+try:
+    cached_file_id = songs_hashes.get_song_file_id(song_id, owner_id)
+    logger.info(f"[STEP 3] Cache check: {cached_file_id is not None}")
+    
+    if cached_file_id:
+        logger.info("[STEP 4] Using cached file_id")
+        audio = cached_file_id
+    else:
+        logger.info("[STEP 4] Fetching from VK")
+        service = SessionsManager().get_available_service()
+        logger.info(f"[STEP 5] Got service: {service.name}")
+        
+        song = await service.get_song(owner_id, song_id)
+        logger.info(f"[STEP 6] VK returned: {song.title if song else 'NONE'}")
+        
+        if not song or not song.url:
+            logger.error(f"[STEP 6] No URL for song {song_id}_{owner_id}")
+            return
+            
+        # Проверяем URL
+        logger.debug(f"[STEP 7] Audio URL: {song.url[:80]}...")
+        
+except Exception as e:
+    logger.exception(f"[STEP 8] Critical error in handle_show_song_callback")
+```
+
+**Перезапусти и повтори нажатие** → Сохрани полный лог.
+
+---
+
+### ЭТАП 6: Проверка InputFile и Telegram отправки
+
+**Проблема**: На SSH сервере загрузка больших файлов может таймаутить.
+
+**Действие**:
+
+```python
+# Создай diagnostic_telegram.py
+import asyncio
+from aiogram import Bot
+from src.config.config import Config
+from loguru import logger
+
+bot = Bot(token=Config.TELEGRAM_TOKEN)
+
+async def test_send_audio():
+    # Тестовый маленький аудиофайл (Creative Commons)
+    test_url = "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3"
+    
+    try:
+        from aiogram.types import InputFile
+        # Создаем InputFile из URL
+        audio = InputFile.from_url(test_url)
+        
+        # Попробуем отправить себе (твой Telegram ID)
+        await bot.send_audio(
+            chat_id=YOUR_TELEGRAM_ID,  # ЗАМЕНИ НА СВОЙ ID
+            audio=audio,
+            title="Test Audio",
+            caption="Diagnostic test"
+        )
+        print("✅ Audio sent successfully!")
+        
+    except Exception as e:
+        logger.exception("Telegram send failed")
+        print(f"❌ Error: {e}")
+        
+    await bot.session.close()
+
+if __name__ == "__main__":
+    asyncio.run(test_send_audio())
+```
+
+**Запуск**:
+```bash
+python3 diagnostic_telegram.py
+```
+
+**Если ошибка**:
+- `File is too big` → Проверь `song.size` в `Song` объекте (макс 50 МБ для Telegram)
+- `Timeout` → Добавь таймаут в `InputFile.from_url(url, timeout=60)`
+- `Bad Request` → Проверь формат URL (должен заканчиваться на .mp3 или без расширения)
+
+---
+
+### ЭТАП 7: Проверка БД и кэширования
+
+**Проблема**: На SSH сервере путь к БД может быть относительным и не работать.
+
+**Действие**:
+
+```bash
+# 1. Найди файл БД
+find . -name "*.db" -o -name "*.sqlite"
+
+# 2. Проверь права
+ls -la database.db  # или как он назван
+
+# 3. Проверь содержимое
+sqlite3 database.db "SELECT * FROM songs_hashes LIMIT 5;"
+
+# 4. Временно отключи кэширование для теста
+# В src/handlers/user/search_song.py закомментируй кэш-логику:
+# cached_file_id = None  # Временно!
+```
+
+**Python диагностика**:
+
+```python
+# diagnostic_db.py
+import sqlite3
+import os
+from src.config.config import Config
+
+db_path = Config.DATABASE_URL.replace("sqlite:///", "")
+
+print(f"DB path: {db_path}")
+print(f"File exists: {os.path.exists(db_path)}")
+print(f"File writable: {os.access(db_path, os.W_OK)}")
+
+# Проверяем схему
+conn = sqlite3.connect(db_path)
+cursor = conn.cursor()
+cursor.execute("SELECT name FROM sqlite_master WHERE type='table';")
+print(f"Tables: {cursor.fetchall()}")
+conn.close()
+```
+
+---
+
+### ЭТАП 8: SSH-специфичные проверки
+
+```bash
+# 1. Права на директорию проекта (вдруг бот не может писать логи)
+sudo chown -R $USER:$USER .
+chmod -R 755 .
+
+# 2. Проверка виртуального окружения
+which pip
+pip list | grep -E "(aiogram|aiohttp)"
+
+# 3. Переменные окружения
+echo $TELEGRAM_TOKEN
+echo $RUCAPTCHA_TOKEN
+echo $DATABASE_URL
+
+# 4. Проверка свободного места (вдруг кэш не влезает)
+df -h .
+
+# 5. Проверка ограничений системы
+ulimit -n  # открытые файлы
+ulimit -u  # процессы
+
+# 6. Запуск в screen/tmux для отладки
+screen -S bot_debug
+python3 main.py
+# Нажми Ctrl+A, D чтобы отключиться
+screen -r bot_debug
+```
+
+---
+
+### ЭТАП 9: Пошаговый отладчик с мок-данными
+
+Создай файл `src/debug_mock_song.py`:
+
+```python
+import asyncio
+from src.handlers.user.search_song import handle_show_song_callback
+from aiogram.types import CallbackQuery, User, Chat, Message
+from src.utils.callbacks.song import SongCallback
+from unittest.mock import AsyncMock, MagicMock
+
+async def mock_callback_test():
+    """Имитация callback без реального Telegram"""
+    
+    # Создаем фейковый callback
+    callback = AsyncMock(spec=CallbackQuery)
+    callback.from_user = MagicMock(spec=User)
+    callback.from_user.id = 123456789
+    callback.message = MagicMock(spec=Message)
+    callback.message.chat = MagicMock(spec=Chat)
+    callback.message.chat.id = 123456789
+    
+    callback_data = SongCallback(id=123456, owner_id=987654321)
+    
+    # Добавь логирование в каждый шаг
+    print("Starting mock callback test...")
+    await handle_show_song_callback(callback, callback_data)
+    print("Mock callback completed!")
+
+if __name__ == "__main__":
+    asyncio.run(mock_callback_test())
+```
+
+Запуск:
+```bash
+python -m src.debug_mock_song
+```
+
+---
+
+## Диагностический чек-лист для AI-агента
+
+После выполнения всех этапов, ответь на эти вопросы:
+
+1. **Логи**: Какая последняя строка лога при нажатии на песню?
+2. **VK**: `diagnostic_vk.py` успешно находит тестовую песню?
+3. **Сеть**: `curl` до `vk-cdn.net` возвращает HTTP 200?
+4. **Callback**: Добавленный debug-обработчик срабатывает?
+5. **Телеграм**: `diagnostic_telegram.py` отправляет тестовый audio?
+6. **БД**: `sqlite3` показывает таблицу `songs_hashes`?
+7. **Права**: `ls -la` показывает, что бот может писать в директорию?
+8. **Ошибка**: Какая именно ошибка возникает (скопируй traceback)?
+
+---
+
+## Шаблон ответа для пользователя
+
+На основе диагностики, предоставь конкретное решение:
+
+### Если проблема в сети (ЭТАП 4):
+```bash
+# Добавь в iptables
+sudo ufw allow out 443/tcp
+sudo ufw reload
+
+# Или если IPv6 не работает
+# В file src/utils/vkpymusic/Session.py добавь:
+import socket
+connector = aiohttp.TCPConnector(family=socket.AF_INET)
+async with aiohttp.ClientSession(connector=connector) as session:
+    # ... existing code
+```
+
+### Если проблема в правах БД (ЭТАП 7):
+```bash
+chmod 666 database.db
+# Или измени путь в config.py на абсолютный:
+DATABASE_URL = "sqlite:///home/user/bot/database.db"
+```
+
+### Если проблема в timeout (ЭТАП 6):
+```python
+# В handle_show_song_callback измени:
+audio = InputFile.from_url(song.url, timeout=60, chunk_size=1024*1024)
+```
+
+### Если проблема в пустом URL от VK (ЭТАП 5):
+```python
+# В Session.get_song() добавь проверку:
+if not song or not song.url:
+    logger.error(f"VK returned empty song: {owner_id}_{audio_id}")
+    await callback.answer("❌ Song not available in your region", show_alert=True)
+    return
+```
+
+---
+
+**Итоговая команда для запуска с полным дебагом**:
+```bash
+DEBUG=1 PYTHONASYNCIODEBUG=1 python3 main.py 2>&1 | tee logs/full_debug.log
+```
+
+Теперь предоставь мне результаты каждого этапа, и я дам точное решение.

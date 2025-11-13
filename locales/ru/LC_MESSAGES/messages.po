@@ -1,0 +1,202 @@
+# Russian translations for PROJECT.
+# Copyright (C) 2023 ORGANIZATION
+# This file is distributed under the same license as the PROJECT project.
+# FIRST AUTHOR <EMAIL@ADDRESS>, 2023.
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: PROJECT VERSION\n"
+"Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
+"POT-Creation-Date: 2023-11-20 01:17+0300\n"
+"PO-Revision-Date: 2023-10-29 10:47+0300\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language: ru\n"
+"Language-Team: ru <LL@li.org>\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=utf-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Generated-By: Babel 2.9.1\n"
+
+#: src/keyboards/user.py:39
+msgid "✅ Проверить ✅"
+msgstr ""
+
+#: src/keyboards/user.py:50 src/messages/user.py:59
+msgid "🎶 Новинки"
+msgstr ""
+
+#: src/keyboards/user.py:50 src/messages/user.py:55
+msgid "🎧 Популярное"
+msgstr ""
+
+#: src/keyboards/user.py:51
+msgid "🔍 Поиск"
+msgstr ""
+
+#: src/keyboards/user.py:137
+msgid "🎵 Узнать песню 🎵"
+msgstr ""
+
+#: src/keyboards/user.py:163
+msgid "➕ Добавить профиль ➕"
+msgstr ""
+
+#: src/keyboards/user.py:171
+msgid "Аудиозаписи"
+msgstr ""
+
+#: src/keyboards/user.py:174
+msgid "Плейлисты"
+msgstr ""
+
+#: src/keyboards/user.py:177
+msgid "Удалить"
+msgstr ""
+
+#: src/keyboards/user.py:186
+msgid "Отмена"
+msgstr ""
+
+#: src/messages/user.py:12
+msgid ""
+"❤️ Я Бот для скачивания музыки и могу скачать тебе любую песню которую ты"
+" тут напишешь? \n"
+"🔝┏ Загружать актуальные хиты \n"
+"🆕┣ Загружать новинки музыки \n"
+"📻┣ Слушать музыку без интернета \n"
+"🔍┗ Загружать музыку по запросу"
+msgstr ""
+
+#: src/messages/user.py:29
+msgid "🌏 Выберите язык:"
+msgstr ""
+
+#: src/messages/user.py:33
+msgid "✅ Язык выбран"
+msgstr ""
+
+#: src/messages/user.py:38
+msgid "❗Подпишитесь на каналы, чтобы получить песню❗"
+msgstr ""
+
+#: src/messages/user.py:42
+msgid "Нажмите и подпишитесь на спонсоров в боте"
+msgstr ""
+
+#: src/messages/user.py:46
+msgid ""
+"✅ Готово! \n"
+"Можете пользоваться ботом."
+msgstr ""
+
+#: src/messages/user.py:50
+msgid "Вы подписались не на все каналы 😔"
+msgstr ""
+
+#: src/messages/user.py:63
+msgid ""
+"<b>🔎 Чтобы найти музыку, отправьте мне что-то из этого: \n"
+"\n"
+"• Название песни или исполнителя \n"
+"• Ссылку на TikTok \n"
+"• Видео \n"
+"• Голосовое сообщение \n"
+"• Видеосообщение</b>"
+msgstr ""
+
+#: src/messages/user.py:75
+msgid "👥 Сохранённые профили:"
+msgstr ""
+
+#: src/messages/user.py:79
+msgid "👤 Профиль: <b>{profile_name}</b>"
+msgstr ""
+
+#: src/messages/user.py:83
+msgid "✅ Профиль {profile_name} удалён"
+msgstr ""
+
+#: src/messages/user.py:87
+msgid ""
+"<b>Отправь мне ссылку на страницу или сообщество.</b> \n"
+"\n"
+"Например: \n"
+"\n"
+"🔘 @durov \n"
+"🔘 vk.com/durov \n"
+"🔘 https://vk.com/id258650556 \n"
+msgstr ""
+
+#: src/messages/user.py:98
+msgid ""
+"🎵 Название песни: <b>{song_title}</b> \n"
+"🎸 Исполнитель: <b>{author_name}</b>"
+msgstr ""
+
+#: src/messages/user.py:111
+msgid "Песня не найдена 😔🎧"
+msgstr ""
+
+#: src/messages/user.py:115
+msgid ""
+"<b>Неверная ссылка.</b> \n"
+"\n"
+"Попробуйте ещё раз, например: \n"
+"\n"
+"🔘 @durov \n"
+"🔘 vk.com/durov \n"
+"🔘 https://vk.com/id258650556 \n"
+msgstr ""
+
+#: src/messages/user.py:125
+msgid "❗Аудиозаписи профиля/сообщества скрыты настройками приватности"
+msgstr ""
+
+#: src/messages/user.py:129
+msgid ""
+"😢 Страница не найдена. \n"
+"Возможно, вы отправили неверную ссылку или короткое имя."
+msgstr ""
+
+#: src/messages/user.py:133
+msgid "Файл слишком много весит 😔"
+msgstr ""
+
+#: src/messages/user.py:137
+msgid "Пожалуйста, не так часто 🙏"
+msgstr ""
+
+#~ msgid "Аудиофайл слишком много весит 😔"
+#~ msgstr ""
+
+#~ msgid "🎵 Найти песню 🎵"
+#~ msgstr ""
+
+#~ msgid "Вы можете скачать файл по <a href={}>🔗 этой ссылке 🔗</a>"
+#~ msgstr ""
+
+#~ msgid "👋 Привет, {user_name}!"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "❤️ Я Бот для скачивания музыки и"
+#~ " могу скачать тебе любую песню "
+#~ "которую ты тут напишешь?🔝┏ Загружать "
+#~ "актуальные хиты🆕┣ Загружать новинки музыки📻┣"
+#~ " Слушать музыку без интернета🔍┗ Загружать"
+#~ " музыку по запросу🎵┏ Подпишись "
+#~ "@only_music888🅰️┗ По всем вопросам @neo_smm"
+#~ msgstr ""
+
+#~ msgid ""
+#~ "❤️ Я Бот для скачивания музыки и"
+#~ " могу скачать тебе любую песню "
+#~ "которую ты тут напишешь? \n"
+#~ "Загружать актуальные хиты \n"
+#~ "Слушать музыку без интернета📻┣ Загружать "
+#~ "музыку по запросу🔍┗ Подпишись @only_music888🎵┏"
+#~ " По всем вопросам @neo_smm"
+#~ msgstr ""
+

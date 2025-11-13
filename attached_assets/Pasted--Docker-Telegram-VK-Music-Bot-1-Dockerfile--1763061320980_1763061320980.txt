@@ -1,0 +1,360 @@
+# Docker-конфигурация для Telegram VK Music Bot
+
+## Файлы для развертывания
+
+### 1. `Dockerfile`
+```dockerfile
+# syntax=docker/dockerfile:1.4
+
+# ==========================================
+# Stage 1: Builder — установка Python-зависимостей
+# ==========================================
+FROM python:3.11-slim as builder
+
+WORKDIR /app
+
+# Системные зависимости для компиляции
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    g++ \
+    build-essential \
+    && rm -rf /var/lib/apt/lists/*
+
+# Копируем и устанавливаем Python-пакеты
+COPY requirements.txt ./
+RUN pip install --no-cache-dir --user -r requirements.txt
+
+# ==========================================
+# Stage 2: Runtime — финальный образ
+# ==========================================
+FROM python:3.11-slim as runtime
+
+RUN useradd --create-home --shell /bin/bash appuser
+
+WORKDIR /app
+
+# Системные зависимости для Playwright и сетевых запросов
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    chromium \
+    ffmpeg \
+    libglib2.0-0 \
+    libnss3 \
+    libxss1 \
+    fonts-liberation \
+    curl \
+    dnsutils \
+    sqlite3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /app/logs /app/data
+
+# Установка Playwright браузеров
+RUN pip install playwright==1.40.0 && playwright install chromium
+
+# Копируем Python-зависимости и код
+COPY --from=builder /root/.local /home/appuser/.local
+COPY --chown=appuser:appuser . .
+
+# Настройка прав и пользователя
+RUN chown -R appuser:appuser /app/logs /app/data
+USER appuser
+ENV PATH=/home/appuser/.local/bin:$PATH
+ENV PYTHONPATH=/app
+ENV PYTHONUNBUFFERED=1
+
+# Healthcheck
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 \
+    CMD ps aux | grep -q "[p]ython.*main.py" || exit 1
+
+ENTRYPOINT ["python3", "main.py"]
+```
+
+### 2. `docker-compose.yml`
+```yaml
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: vk_music_bot
+    restart: unless-stopped
+    environment:
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN}
+      RUCAPTCHA_TOKEN: ${RUCAPTCHA_TOKEN}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:///data/bot.db}
+      PYTHONPATH: /app
+    volumes:
+      - vk_music_data:/app/data
+      - vk_music_logs:/app/logs
+      - ./vk_tokens.txt:/app/vk_tokens.txt:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"] || ["CMD", "ps", "aux"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # Development-режим с hot-reload
+  bot-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: vk_music_bot_dev
+    restart: "no"
+    environment:
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN}
+      RUCAPTCHA_TOKEN: ${RUCAPTCHA_TOKEN}
+      DATABASE_URL: ${DATABASE_URL:-sqlite:///data/bot_dev.db}
+      DEBUG: 1
+    volumes:
+      - .:/app
+      - vk_music_data_dev:/app/data
+      - vk_music_logs_dev:/app/logs
+    command: ["python3", "-m", "watchfiles", "main.py", "--filter", "python"]
+    profiles: ["dev"]
+
+volumes:
+  vk_music_data:
+  vk_music_logs:
+  vk_music_data_dev:
+  vk_music_logs_dev:
+```
+
+### 3. `.dockerignore`
+```
+.git
+.vscode
+.idea
+__pycache__
+*.pyc
+*.pyo
+.env
+venv/
+logs/*.log
+*.db
+*.sqlite
+*.sqlite3
+Dockerfile
+docker-compose.yml
+tmp/
+.DS_Store
+```
+
+### 4. `.env.example`
+```env
+TELEGRAM_TOKEN=123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11
+RUCAPTCHA_TOKEN=your_rucaptcha_key
+DATABASE_URL=sqlite:///data/bot.db
+```
+
+### 5. `requirements.txt`
+```txt
+aiogram==3.4.1
+aiohttp==3.9.1
+loguru==0.7.2
+playwright==1.40.0
+beautifulsoup4==4.12.2
+rucaptcha==0.7.0
+```
+
+### 6. Скрипты управления
+
+**`scripts/build.sh`:**
+```bash
+#!/bin/bash
+docker build --target runtime -t vk-music-bot:prod .
+```
+
+**`scripts/run.sh`:**
+```bash
+#!/bin/bash
+docker-compose up -d bot
+docker-compose logs -f bot
+```
+
+**`scripts/stop.sh`:**
+```bash
+#!/bin/bash
+docker-compose down
+```
+
+**`scripts/dev.sh`:**
+```bash
+#!/bin/bash
+docker-compose --profile dev up bot-dev
+```
+
+**`scripts/logs.sh`:**
+```bash
+#!/bin/bash
+docker logs -f vk_music_bot
+```
+
+**`scripts/exec-db.sh`:**
+```bash
+#!/bin/bash
+docker exec -it vk_music_bot sqlite3 /app/data/bot.db
+```
+
+Сделайте скрипты исполняемыми:
+```bash
+chmod +x scripts/*.sh
+```
+
+---
+
+## Инструкция по развертыванию
+
+### Быстрый старт (Production)
+
+```bash
+# 1. Клонируйте репозиторий
+git clone <repository> vk-music-bot && cd vk-music-bot
+
+# 2. Настройте переменные окружения
+cp .env.example .env
+nano .env  # Вставьте токены
+
+# 3. Добавьте VK токены
+echo "vk_token_1" > vk_tokens.txt
+echo "vk_token_2" >> vk_tokens.txt
+
+# 4. Соберите и запустите
+./scripts/build.sh
+./scripts/run.sh
+
+# 5. Проверьте статус
+docker ps | grep vk_music_bot
+./scripts/logs.sh
+```
+
+### Режим разработки
+
+```bash
+# Запуск с автоматической перезагрузкой
+./scripts/dev.sh
+
+# Бот будет перезапускаться при изменении .py файлов
+```
+
+### Просмотр данных
+
+```bash
+# Подключение к БД
+./scripts/exec-db.db
+sqlite> SELECT * FROM songs_hashes LIMIT 5;
+
+# Просмотр логов
+docker exec -it vk_music_bot tail -f /app/logs/logs.log
+```
+
+---
+
+## Конфигурация для VK API (важно!)
+
+Добавьте в `config/config.py` обработку Docker-окружения:
+
+```python
+import os
+from pathlib import Path
+
+class Config:
+    # Токены загружаются из vk_tokens.txt (volume)
+    VK_TOKENS_PATH = os.getenv("VK_TOKENS_PATH", "vk_tokens.txt")
+    
+    @staticmethod
+    def load_vk_tokens():
+        if not Path(Config.VK_TOKENS_PATH).exists():
+            raise FileNotFoundError(f"VK tokens file not found: {Config.VK_TOKENS_PATH}")
+        with open(Config.VK_TOKENS_PATH, "r") as f:
+            return [line.strip() for line in f if line.strip()]
+
+    TELEGRAM_TOKEN = os.getenv("TELEGRAM_TOKEN")
+    RUCAPTCHA_TOKEN = os.getenv("RUCAPTCHA_TOKEN")
+    DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///data/bot.db")
+    
+    # Остальные настройки...
+```
+
+---
+
+## Troubleshooting
+
+### Проблема: Бот не находит песни
+
+```bash
+# Проверьте VK токены внутри контейнера
+docker exec -it vk_music_bot cat /app/vk_tokens.txt
+
+# Проверьте сетевую связность
+docker exec -it vk_music_bot curl -I https://api.vk.com
+```
+
+### Проблема: Playwright не запускается
+
+```bash
+# Переустановите браузеры
+docker exec -it vk_music_bot playwright install chromium --with-deps
+```
+
+### Проблема: Ошибки прав доступа
+
+```bash
+# Остановите контейнер и измените права
+./scripts/stop.sh
+sudo chown -R 1000:1000 data/ logs/
+./scripts/run.sh
+```
+
+### Проблема: Большой размер образа
+
+```bash
+# Используйте multi-stage build
+docker build --target runtime --no-cache -t vk-music-bot:slim .
+docker image prune -f
+```
+
+---
+
+## Оптимизация и безопасность
+
+### Минимизация размера образа:
+- Используйте `python:3.11-alpine` (но придется ставить musl-системные зависимости)
+- Или `python:3.11-slim` как в текущем решении (~120MB вместо 300MB+)
+
+### Запуск от non-root пользователя:
+- Уже реализовано (`appuser`)
+- Для доступа к `data` и `logs` используются volumes
+
+### Ротация логов:
+Настройте в `loguru` ротацию:
+```python
+# src/utils/logging.py
+logger.add("/app/logs/logs.log", rotation="500 MB", retention="10 days", compression="zip")
+```
+
+### Мониторинг:
+Добавьте healthcheck endpoint в бот или используйте `docker stats`:
+```bash
+docker stats vk_music_bot --no-stream
+```
+
+---
+
+## Команды для обслуживания
+
+```bash
+# Обновление без downtime
+./scripts/build.sh
+docker-compose up -d --no-deps bot
+
+# Бэкап БД и логов
+docker run --rm -v vk_music_data:/data -v $(pwd):/backup busybox tar czf /backup/backup.tar.gz /data
+docker run --rm -v vk_music_logs:/logs -v $(pwd):/backup busybox tar czf /backup/logs.tar.gz /logs
+
+# Очистка неиспользуемых данных
+docker system prune -a --volumes -f
+```
+
+Эта конфигурация готова к production-использованию на любом SSH-сервере с Docker.
